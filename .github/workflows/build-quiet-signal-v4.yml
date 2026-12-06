@@ -1,0 +1,81 @@
+
+name: Build JARVIS Quiet Signal UI v4 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'JARVIS-Quiet-Signal-UI-v4.zip'
+      - '.github/workflows/build-quiet-signal-v4.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Android project
+        run: |
+          mkdir -p workspace
+          unzip -o JARVIS-Quiet-Signal-UI-v4.zip -d workspace
+
+      - name: Locate Android project
+        run: |
+          PROJECT_FILE=$(find workspace -name settings.gradle.kts -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "Android project not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+
+      - name: Configure Java and Kotlin
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          p = Path(os.environ["PROJECT_DIR"])
+          f = p / "app" / "build.gradle.kts"
+          if not f.exists():
+              raise SystemExit(f"Missing {f}")
+
+          s = f.read_text()
+          if "compileOptions" not in s:
+              s = s.replace(
+                  "android {\n",
+                  """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """, 1)
+              f.write_text(s)
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Quiet-Signal-v4-APK
+          path: workspace/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
