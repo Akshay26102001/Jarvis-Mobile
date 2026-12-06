@@ -29,6 +29,32 @@ jobs:
           fi
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
+      - name: Fix Java JVM target
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          project_dir = Path(os.environ["PROJECT_DIR"])
+          gradle_file = project_dir / "app" / "build.gradle.kts"
+
+          if not gradle_file.exists():
+              raise SystemExit(f"File not found: {gradle_file}")
+
+          content = gradle_file.read_text()
+
+          if "JavaVersion.VERSION_1_8" not in content:
+              raise SystemExit("Java 1.8 configuration not found")
+
+          content = content.replace(
+              "JavaVersion.VERSION_1_8",
+              "JavaVersion.VERSION_17"
+          )
+
+          gradle_file.write_text(content)
+          print("Java target updated to 17")
+          PY
+          
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
