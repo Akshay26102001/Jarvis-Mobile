@@ -1,8 +1,10 @@
+
 name: Build JARVIS APK
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
       - 'JARVIS-Mobile-Updated-Project.zip'
       - '.github/workflows/build-apk.yml'
@@ -23,13 +25,15 @@ jobs:
       - name: Locate Android project
         run: |
           PROJECT_FILE=$(find workspace -name settings.gradle.kts -print -quit)
+
           if [ -z "$PROJECT_FILE" ]; then
             echo "Android project not found"
             exit 1
           fi
+
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
-      - name: Fix Java JVM target
+      - name: Configure Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
           import os
@@ -39,22 +43,34 @@ jobs:
           gradle_file = project_dir / "app" / "build.gradle.kts"
 
           if not gradle_file.exists():
-              raise SystemExit(f"File not found: {gradle_file}")
+              raise SystemExit(f"Missing file: {gradle_file}")
 
           content = gradle_file.read_text()
 
-          if "JavaVersion.VERSION_1_8" not in content:
-              raise SystemExit("Java 1.8 configuration not found")
+          if "compileOptions" not in content:
+              content = content.replace(
+                  "android {\n",
+                  """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
 
-          content = content.replace(
-              "JavaVersion.VERSION_1_8",
-              "JavaVersion.VERSION_17"
-          )
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+
+          """,
+                  1
+              )
 
           gradle_file.write_text(content)
-          print("Java target updated to 17")
+
+          print("Java target: 17")
+          print("Kotlin JVM target: 17")
+          print(gradle_file.read_text())
           PY
-          
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
